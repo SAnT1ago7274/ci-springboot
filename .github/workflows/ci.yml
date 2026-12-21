@@ -1,0 +1,43 @@
+name: CI Spring Boot
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      - name: Build, pruebas unitarias e integracion
+        run: mvn -B clean verify
+
+      - name: Build Docker image
+        run: docker build -t myapp:${{ github.sha }} -t myapp:latest .
+
+      - name: Probar la imagen
+        run: |
+          docker run -d --name myapp -p 8080:8080 myapp:latest
+          curl --fail --retry 15 --retry-delay 2 --retry-all-errors "http://localhost:8080/saludo?nombre=Docker" \
+            || { docker logs myapp; exit 1; }
+
+      - name: Exportar imagen
+        run: docker save myapp:latest | gzip > myapp.tar.gz
+
+      - name: Publicar imagen como artefacto
+        uses: actions/upload-artifact@v7
+        with:
+          name: myapp-docker-image
+          path: myapp.tar.gz
